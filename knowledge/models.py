@@ -11,7 +11,7 @@ class KnowledgeBase(models.Model):
     chunk_overlap = models.PositiveIntegerField(default=150)
     top_k = models.PositiveIntegerField(default=5)
     similarity_threshold = models.FloatField(default=0.2)
-    embedding_model = models.CharField(max_length=64, default="text-embedding-004")
+    embedding_model = models.CharField(max_length=64, default="gemini-embedding-001")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

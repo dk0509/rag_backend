@@ -6,16 +6,22 @@ import re
 from pathlib import Path
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 from django.conf import settings
 
 
 def _client():
+    # Regional endpoint avoids S3 307 redirects. Browsers cannot follow those
+    # on a CORS PUT, which surfaces as "Failed to fetch".
+    region = settings.AWS_S3_REGION_NAME
     return boto3.client(
         "s3",
         aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
         aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-        region_name=settings.AWS_S3_REGION_NAME,
+        region_name=region,
+        endpoint_url=f"https://s3.{region}.amazonaws.com",
+        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
     )
 
 
@@ -55,3 +61,21 @@ def delete_object(key):
         _client().delete_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=key)
     except ClientError:
         pass
+
+
+def configure_bucket_cors():
+    """Allow browser PUTs from the same origins Django CORS already allows."""
+    _client().put_bucket_cors(
+        Bucket=settings.AWS_STORAGE_BUCKET_NAME,
+        CORSConfiguration={
+            "CORSRules": [
+                {
+                    "AllowedHeaders": ["*"],
+                    "AllowedMethods": ["GET", "PUT", "HEAD"],
+                    "AllowedOrigins": list(settings.CORS_ALLOWED_ORIGINS),
+                    "ExposeHeaders": ["ETag", "x-amz-request-id"],
+                    "MaxAgeSeconds": 3600,
+                }
+            ]
+        },
+    )
