@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from accounts.permissions import IsTenantUser, TenantScopedMixin
+from accounts.permissions import CanAddDocuments, CanManageKnowledgeBases, IsTenantUser, TenantScopedMixin
 from knowledge.models import Document, KnowledgeBase
 from knowledge.s3 import delete_object
 from knowledge.serializers import CompleteUploadSerializer, DocumentSerializer, KnowledgeBaseSerializer, PresignSerializer
@@ -17,6 +17,13 @@ class KnowledgeBaseViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     queryset = KnowledgeBase.objects.all()
     filter_backends = [filters.SearchFilter]
     search_fields = ["name"]
+
+    def get_permissions(self):
+        if self.action in ("create", "update", "partial_update", "destroy"):
+            return [IsAuthenticated(), IsTenantUser(), CanManageKnowledgeBases()]
+        if self.action in ("presign", "complete"):
+            return [IsAuthenticated(), IsTenantUser(), CanAddDocuments()]
+        return [IsAuthenticated(), IsTenantUser()]
 
     def perform_create(self, serializer):
         serializer.save(tenant=self.request.tenant)
@@ -66,6 +73,11 @@ class DocumentViewSet(TenantScopedMixin, mixins.RetrieveModelMixin, mixins.Destr
     permission_classes = [IsAuthenticated, IsTenantUser]
     serializer_class = DocumentSerializer
     queryset = Document.objects.all()
+
+    def get_permissions(self):
+        if self.action == "destroy":
+            return [IsAuthenticated(), IsTenantUser(), CanAddDocuments()]
+        return [IsAuthenticated(), IsTenantUser()]
 
     def perform_destroy(self, instance):
         delete_object(instance.s3_key)

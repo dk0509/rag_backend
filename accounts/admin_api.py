@@ -28,10 +28,15 @@ class AdminTenantSerializer(serializers.ModelSerializer):
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
+    permissions = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ("id", "email", "role", "date_joined")
+        fields = ("id", "email", "role", "permissions", "date_joined")
         read_only_fields = fields
+
+    def get_permissions(self, obj):
+        return obj.permission_codes()
 
 
 class AdminQueryLogSerializer(serializers.ModelSerializer):
@@ -69,7 +74,7 @@ class AdminTenantViewSet(viewsets.GenericViewSet):
     def retrieve(self, request, pk=None):
         tenant = self.get_object()
         paginator = StandardPagination()
-        users = paginator.paginate_queryset(tenant.users.order_by("id"), request)
+        users = paginator.paginate_queryset(tenant.users.prefetch_related("permissions").order_by("id"), request)
         data = AdminTenantSerializer(tenant).data
         data["kb_count"] = KnowledgeBase.objects.filter(tenant=tenant).count()
         data["doc_count"] = Document.objects.filter(tenant=tenant).count()

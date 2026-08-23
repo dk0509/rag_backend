@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -7,9 +8,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.permissions import IsTenantUser
-from accounts.serializers import APIKeyCreatedSerializer, MeSerializer, SignupSerializer
-from accounts.services import generate_api_key, rotate_api_key, signup
+from accounts.models import Permission
+from accounts.permissions import IsTenantOwner, IsTenantUser
+from accounts.serializers import APIKeyCreatedSerializer, CreateMemberSerializer, MeSerializer
+from accounts.serializers import MemberSerializer, PermissionSerializer, SignupSerializer, UpdateMemberSerializer
+from accounts.services import create_member, generate_api_key, remove_member, rotate_api_key
+from accounts.services import signup, update_member_permissions
 
 
 class AuthViewSet(viewsets.ViewSet):
@@ -49,8 +53,54 @@ class ConfigView(APIView):
         return Response({"api_base_url": settings.API_BASE_URL})
 
 
+class PermissionCatalogView(APIView):
+    permission_classes = [IsAuthenticated, IsTenantUser]
+
+    def get(self, request):
+        return Response(PermissionSerializer(Permission.objects.all(), many=True).data)
+
+
+class MemberViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated, IsTenantOwner]
+    serializer_class = MemberSerializer
+
+    def get_queryset(self):
+        return self.request.tenant.users.prefetch_related("permissions").order_by("id")
+
+    def list(self, request):
+        page = self.paginate_queryset(self.get_queryset())
+        return self.get_paginated_response(MemberSerializer(page, many=True).data)
+
+    def create(self, request):
+        serializer = CreateMemberSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            user = create_member(request.tenant, **serializer.validated_data)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        return Response(MemberSerializer(user).data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request, pk=None):
+        user = get_object_or_404(self.get_queryset(), pk=pk)
+        serializer = UpdateMemberSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            user = update_member_permissions(request.user, user, **serializer.validated_data)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        return Response(MemberSerializer(user).data)
+
+    def destroy(self, request, pk=None):
+        user = get_object_or_404(self.get_queryset(), pk=pk)
+        try:
+            remove_member(request.user, user)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class APIKeyViewSet(viewsets.ViewSet):
-    permission_classes = [IsTenantUser]
+    permission_classes = [IsTenantOwner]
 
     def create(self, request):
         try:
