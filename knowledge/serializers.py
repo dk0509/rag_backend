@@ -10,7 +10,10 @@ class KnowledgeBaseSerializer(serializers.ModelSerializer):
             "id", "name", "chunk_size", "chunk_overlap", "top_k",
             "similarity_threshold", "embedding_model", "created_at", "updated_at",
         )
-        read_only_fields = ("id", "embedding_model", "created_at", "updated_at")
+        read_only_fields = (
+            "id", "chunk_size", "chunk_overlap", "top_k",
+            "similarity_threshold", "embedding_model", "created_at", "updated_at",
+        )
 
 
 class DocumentSerializer(serializers.ModelSerializer):

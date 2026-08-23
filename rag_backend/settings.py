@@ -130,11 +130,12 @@ GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
 GEMINI_GENERATE_MODEL = os.getenv("GEMINI_GENERATE_MODEL", "gemini-3.6-flash")
 EMBEDDING_DIMENSIONS = 768
 FREE_TIER_CREDITS = int(os.getenv("FREE_TIER_CREDITS", "100"))
-INGEST_CREDIT_COST = int(os.getenv("INGEST_CREDIT_COST", "10"))
+INGEST_CHUNKS_PER_CREDIT = int(os.getenv("INGEST_CHUNKS_PER_CREDIT", "3"))
 QUERY_CREDIT_COST = int(os.getenv("QUERY_CREDIT_COST", "1"))
 QUERY_CACHE_TTL = int(os.getenv("QUERY_CACHE_TTL", "600"))
 MAX_QUERY_CHARS = int(os.getenv("MAX_QUERY_CHARS", "4000"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 ALLOWED_UPLOAD_CONTENT_TYPES = (
     "application/pdf",
     "text/plain",

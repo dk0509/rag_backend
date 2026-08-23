@@ -2,7 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from accounts.views import APIKeyViewSet, AuthViewSet
+from accounts.views import APIKeyViewSet, AuthViewSet, ConfigView
 
 router = DefaultRouter()
 router.register("auth/api-key", APIKeyViewSet, basename="api-key")
@@ -13,4 +13,5 @@ urlpatterns = [
     path("auth/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("auth/me/", AuthViewSet.as_view({"get": "me"}), name="me"),
     path("auth/api-key/rotate/", APIKeyViewSet.as_view({"post": "rotate"}), name="api-key-rotate"),
+    path("config/", ConfigView.as_view(), name="config"),
 ] + router.urls

@@ -8,6 +8,7 @@ from knowledge.models import Document, KnowledgeBase
 from knowledge.s3 import delete_object
 from knowledge.serializers import CompleteUploadSerializer, DocumentSerializer, KnowledgeBaseSerializer, PresignSerializer
 from knowledge.services import complete_document, presign_document
+from knowledge.tasks import ingest_document
 
 
 class KnowledgeBaseViewSet(TenantScopedMixin, viewsets.ModelViewSet):
@@ -43,6 +44,7 @@ class KnowledgeBaseViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             key=serializer.validated_data["key"],
             filename=serializer.validated_data["filename"],
         )
+        ingest_document.delay(document.id)
         return Response(DocumentSerializer(document).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["get"], url_path="documents")

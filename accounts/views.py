@@ -1,8 +1,10 @@
+from django.conf import settings
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.permissions import IsTenantUser
@@ -38,6 +40,13 @@ class AuthViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["get"])
     def me(self, request):
         return Response(MeSerializer(request.user).data)
+
+
+class ConfigView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"api_base_url": settings.API_BASE_URL})
 
 
 class APIKeyViewSet(viewsets.ViewSet):

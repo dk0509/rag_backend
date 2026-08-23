@@ -1,16 +1,20 @@
-import io
-import uuid
+import io, math, uuid
 
 from django.conf import settings
 from django.core.cache import cache
 from rest_framework.exceptions import ValidationError
 
 from billing.exceptions import InsufficientCredits
-from billing.services import deduct_credits
 from knowledge.models import Document
 from knowledge.s3 import key_prefix, object_key, presign_put, safe_filename
 
 PRESIGN_CACHE_PREFIX = "presign:"
+
+
+def ingest_credit_cost(chunk_count):
+    if chunk_count <= 0:
+        return 0
+    return math.ceil(chunk_count / settings.INGEST_CHUNKS_PER_CREDIT)
 
 
 def _extension(filename):
@@ -37,8 +41,8 @@ def validate_upload(filename, content_type, size):
 def presign_document(tenant, kb, filename, content_type, size):
     validate_upload(filename, content_type, size)
     tenant.refresh_from_db()
-    if tenant.credits_balance < settings.INGEST_CREDIT_COST:
-        raise InsufficientCredits(settings.INGEST_CREDIT_COST, tenant.credits_balance)
+    if tenant.credits_balance < 1:
+        raise InsufficientCredits(1, tenant.credits_balance)
     upload_id = uuid.uuid4().hex
     key = object_key(tenant.id, kb.id, upload_id, filename)
     cache.set(f"{PRESIGN_CACHE_PREFIX}{key}", f"{tenant.id}:{kb.id}", timeout=settings.AWS_S3_PRESIGN_EXPIRES)
@@ -50,7 +54,6 @@ def complete_document(tenant, kb, key, filename):
     from botocore.exceptions import ClientError
 
     from knowledge.s3 import head_object
-    from knowledge.tasks import ingest_document
 
     filename = safe_filename(filename)
     prefix = key_prefix(tenant.id, kb.id)
@@ -77,13 +80,7 @@ def complete_document(tenant, kb, key, filename):
     document = Document.objects.create(
         tenant=tenant, knowledge_base=kb, filename=filename, s3_key=key, status=Document.STATUS_PENDING,
     )
-    try:
-        deduct_credits(tenant, settings.INGEST_CREDIT_COST, reason="document_ingest", reference=str(document.id))
-    except InsufficientCredits:
-        document.delete()
-        raise
     cache.delete(f"{PRESIGN_CACHE_PREFIX}{key}")
-    ingest_document.delay(document.id)
     return document
 
 

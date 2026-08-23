@@ -4,10 +4,11 @@ import logging
 from celery import shared_task
 from django.conf import settings
 
-from billing.services import grant_credits
+from billing.exceptions import InsufficientCredits
+from billing.services import deduct_credits
 from knowledge.models import Chunk, Document
 from knowledge.s3 import get_object_bytes
-from knowledge.services import chunk_text, extract_text
+from knowledge.services import chunk_text, extract_text, ingest_credit_cost
 from rag.gemini import embed_texts
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,6 @@ def _run_ingest(document):
         document.status = Document.STATUS_COMPLETED
         document.error_message = ""
         document.save(update_fields=["status", "error_message", "updated_at"])
-        grant_credits(document.tenant, settings.INGEST_CREDIT_COST, reason="ingest_duplicate_refund", reference=str(document.id))
         return
 
     text = extract_text(document.filename, data)
@@ -71,9 +71,25 @@ def _run_ingest(document):
 
     kb = document.knowledge_base
     pieces = chunk_text(text, kb.chunk_size, kb.chunk_overlap)
+    cost = ingest_credit_cost(len(pieces))
+    document.tenant.refresh_from_db()
+    if document.tenant.credits_balance < cost:
+        document.content_hash = digest
+        document.status = Document.STATUS_FAILED
+        document.error_message = f"Not enough credits. Need {cost} for {len(pieces)} chunks (1 per {settings.INGEST_CHUNKS_PER_CREDIT}), have {document.tenant.credits_balance}."
+        document.save(update_fields=["content_hash", "status", "error_message", "updated_at"])
+        return
     vectors = embed_texts(pieces)
     if len(vectors) != len(pieces):
         raise RuntimeError("Embedding count did not match chunk count")
+    try:
+        deduct_credits(document.tenant, cost, reason="document_ingest", reference=str(document.id))
+    except InsufficientCredits as exc:
+        document.content_hash = digest
+        document.status = Document.STATUS_FAILED
+        document.error_message = str(exc)
+        document.save(update_fields=["content_hash", "status", "error_message", "updated_at"])
+        return
     chunks = [
         Chunk(
             tenant=document.tenant,
