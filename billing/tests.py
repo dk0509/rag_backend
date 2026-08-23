@@ -1,7 +1,10 @@
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
+from accounts.models import User
+from billing.exceptions import InsufficientCredits
 from billing.models import CreditTransaction
+from billing.services import deduct_credits
 
 
 class TenantIsolationTests(APITestCase):
@@ -37,3 +40,20 @@ class TenantIsolationTests(APITestCase):
         own = self.client.get(f"/api/credits/transactions/{tx_id}/")
         self.assertEqual(own.status_code, 200)
         self.assertEqual(own.data["reason"], "free_tier_signup")
+
+
+class CreditLedgerTests(APITestCase):
+    def test_deduct_cannot_drive_balance_negative(self):
+        self.client.post(
+            reverse("signup"),
+            {"email": "owner@example.com", "password": "testpass123", "tenant_name": "Acme"},
+            format="json",
+        )
+        tenant = User.objects.get(email="owner@example.com").tenant
+        deduct_credits(tenant, tenant.credits_balance, reason="drain")
+        tenant.refresh_from_db()
+        self.assertEqual(tenant.credits_balance, 0)
+        with self.assertRaises(InsufficientCredits):
+            deduct_credits(tenant, 1, reason="overdraft")
+        tenant.refresh_from_db()
+        self.assertEqual(tenant.credits_balance, 0)

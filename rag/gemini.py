@@ -24,3 +24,18 @@ def embed_texts(texts, task_type="RETRIEVAL_DOCUMENT"):
         for item in result.embeddings:
             vectors.append(_l2_normalize(list(item.values)))
     return vectors
+
+
+def generate(prompt):
+    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    result = client.models.generate_content(model=settings.GEMINI_GENERATE_MODEL, contents=prompt)
+    return (result.text or "").strip()
+
+
+def generate_stream(prompt):
+    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    for chunk in client.models.generate_content_stream(model=settings.GEMINI_GENERATE_MODEL, contents=prompt):
+        text = getattr(chunk, "text", None) or ""
+        if text:
+            yield text
+

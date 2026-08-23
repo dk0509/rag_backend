@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "accounts",
     "billing",
     "knowledge",
+    "rag",
 ]
 
 MIDDLEWARE = [
@@ -126,9 +127,13 @@ AWS_S3_PRESIGN_EXPIRES = int(os.getenv("AWS_S3_PRESIGN_EXPIRES", "300"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+GEMINI_GENERATE_MODEL = os.getenv("GEMINI_GENERATE_MODEL", "gemini-3.6-flash")
 EMBEDDING_DIMENSIONS = 768
 FREE_TIER_CREDITS = int(os.getenv("FREE_TIER_CREDITS", "100"))
 INGEST_CREDIT_COST = int(os.getenv("INGEST_CREDIT_COST", "10"))
+QUERY_CREDIT_COST = int(os.getenv("QUERY_CREDIT_COST", "1"))
+QUERY_CACHE_TTL = int(os.getenv("QUERY_CACHE_TTL", "600"))
+MAX_QUERY_CHARS = int(os.getenv("MAX_QUERY_CHARS", "4000"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 ALLOWED_UPLOAD_CONTENT_TYPES = (
     "application/pdf",
@@ -158,6 +163,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rag_backend.pagination.StandardPagination",
     "PAGE_SIZE": 10,
     "EXCEPTION_HANDLER": "rag_backend.exception_handler.api_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": [
+        "accounts.throttles.BurstUserRateThrottle",
+        "accounts.throttles.TenantRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "user": "60/min",
+        "tenant": "120/min",
+    },
 }
 
 SIMPLE_JWT = {
